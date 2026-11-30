@@ -23,6 +23,14 @@ flowchart LR
 
 ## 2. Your three endpoints
 
+```mermaid
+flowchart LR
+    W["Workspace URL<br/>adb-xxx.azuredatabricks.net"] --> G["/ai-gateway"]
+    G --> L["/mlflow/v1<br/>LLMs"]
+    G --> M["/mcp-services/catalog.schema.name<br/>MCP"]
+    W --> T["/oidc/v1/token<br/>Token"]
+```
+
 Replace `<workspace>` with your workspace URL, for example `adb-1234567890123456.7.azuredatabricks.net`.
 Find it in the Azure portal, on the Azure Databricks resource, under **URL**.
 
@@ -37,6 +45,14 @@ Find it in the Azure portal, on the Azure Databricks resource, under **URL**.
 Example: `system.ai.databricks-gpt-5-4`.
 
 ## 3. Create the identity the agent uses
+
+```mermaid
+flowchart LR
+    SP["Service principal"] --> SE["OAuth secret<br/>client ID + secret"]
+    SP --> GR["EXECUTE on each LLM and MCP<br/>+ USE CATALOG, USE SCHEMA"]
+    SE --> T["Can request a token"]
+    GR --> A["Allowed to call the gateway"]
+```
 
 The agent should not use a person's account. Use a service principal (a technical account).
 
@@ -90,6 +106,13 @@ sequenceDiagram
 
 ## 5. Test the gateway before touching Foundry
 
+```mermaid
+flowchart LR
+    T["Token"] --> L["Test the LLM<br/>chat/completions"] --> M["Test the MCP<br/>tools/list"] --> F["Go to Foundry"]
+    L -.->|401 or 403| X["Fix token or rights"]
+    M -.->|401 or 403| X
+```
+
 Test an LLM:
 
 ```bash
@@ -137,6 +160,13 @@ If your MCP needs an `initialize` call first, test it from **AI Playground** ins
 
 ## 6. Foundry: use the gateway as the agent's LLM
 
+```mermaid
+flowchart LR
+    A["Agent<br/>model: unity-gateway/system.ai.xxx"] --> C["Foundry connection<br/>unity-gateway"]
+    C -->|"chat/completions + OAuth token"| G["Unity Gateway<br/>/ai-gateway/mlflow/v1"]
+    G --> L["LLM"]
+```
+
 In the Foundry portal:
 
 1. Open your project, **Connections**, **Add connection**, **Model**.
@@ -183,6 +213,14 @@ print(response.output_text)
 The request now goes: Foundry agent, Unity Gateway, LLM. You can see it in the model's **Metrics** tab in Catalog Explorer.
 
 ## 7. Foundry: give the agent an MCP from the gateway
+
+```mermaid
+flowchart LR
+    A["Agent"] --> T["MCP tool<br/>server_url"]
+    T --> P["Project connection<br/>Custom keys: Bearer token"]
+    P --> G["Unity Gateway<br/>/ai-gateway/mcp-services/..."]
+    G --> M["MCP"]
+```
 
 1. In the Foundry project, create a connection of type **Custom keys**.
 2. Key name: `Authorization`. Value: `Bearer <access_token>`.
@@ -238,10 +276,26 @@ Notes:
 
 ## 9. Prisme AI
 
+```mermaid
+flowchart LR
+    A["Prisme agent"] -->|"Bearer token + model name"| G["Unity Gateway<br/>/ai-gateway/mlflow/v1"]
+    G --> L["LLM"]
+```
+
 Prisme AI uses the same three values: base URL `https://<workspace>/ai-gateway/mlflow/v1`, a Bearer token, and the model name.
 Where to enter them depends on Prisme's own configuration screens, which are not covered by public documentation we could verify.
 
 ## 10. If it fails
+
+```mermaid
+flowchart TD
+    E["Call fails"] --> C{"Error"}
+    C -->|401| A["Request a new token"]
+    C -->|403| B["Grant EXECUTE<br/>+ USE CATALOG, USE SCHEMA"]
+    C -->|404| D["Use /ai-gateway/mlflow/v1"]
+    C -->|model not found| F["Use connection-name/model-name"]
+    C -->|Inactive| G["Check IP access lists<br/>and Private Link"]
+```
 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
