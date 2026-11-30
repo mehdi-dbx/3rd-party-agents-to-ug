@@ -5,18 +5,30 @@ Goal: an agent running on Azure AI Foundry (or Prisme AI) calls LLMs and MCP too
 ## 1. What you build
 
 ```
- ┌──────────────────┐
- │ Agent (Foundry)  │
- └────────┬─────────┘
-          │  Bearer token
-          ▼
- ┌──────────────────┐
- │  Unity Gateway   │
- └───┬──────────┬───┘
-     ▼          ▼
- ┌────────┐ ┌────────┐
- │  LLM   │ │  MCP   │
- └────────┘ └────────┘
+ ┌───────────────────┐   Bearer token   ┌───────────────────┐
+ │  Agent            │ ───────────────► │   Unity Gateway   │
+ │  Foundry / Prisme │                  │  (your workspace) │
+ └───────────────────┘                  └─────────┬─────────┘
+                                                  │
+                                       ┌──────────┴──────────┐
+                                       ▼                     ▼
+                                  ┌─────────┐           ┌─────────┐
+                                  │   LLM   │           │   MCP   │
+                                  └─────────┘           └─────────┘
+```
+
+The setup, in order:
+
+```
+ ┌───────────────────┐   ┌───────────────┐   ┌───────────────┐
+ │ 1. Service        │   │ 2. Rights     │   │ 3. Token      │
+ │    principal      │──►│    EXECUTE    │──►│    (1 hour)   │
+ └───────────────────┘   └───────────────┘   └───────┬───────┘
+                                                     │
+ ┌───────────────────┐   ┌───────────────┐   ┌───────▼───────┐
+ │ 6. Agent + MCP    │◄──│ 5. Foundry    │◄──│ 4. Test       │
+ │    tool           │   │    connection │   │    with curl  │
+ └───────────────────┘   └───────────────┘   └───────────────┘
 ```
 
 - **There is no gateway endpoint to look up.** The gateway lives in your Databricks workspace. Its address is the workspace URL followed by `/ai-gateway`.
@@ -71,6 +83,26 @@ Response:
 
 - **The token lasts 1 hour.** Section 8 explains how to keep it fresh.
 - **Every call sends it as** `Authorization: Bearer <access_token>`.
+
+What happens on every call:
+
+```
+ Agent                    Token endpoint                 Unity Gateway                  LLM or MCP
+   │                             │                             │                             │
+   │ 1. client ID + secret       │                             │                             │
+   │────────────────────────────►│                             │                             │
+   │ 2. access_token (valid 1 h) │                             │                             │
+   │◄────────────────────────────│                             │                             │
+   │ 3. request + Bearer token   │                             │                             │
+   │──────────────────────────────────────────────────────────►│                             │
+   │                             │                             │ 4. EXECUTE granted?         │
+   │                             │                             │ 5. forward the call         │
+   │                             │                             │────────────────────────────►│
+   │                             │                             │ 6. result                   │
+   │                             │                             │◄────────────────────────────│
+   │ 7. response                 │                             │                             │
+   │◄──────────────────────────────────────────────────────────│                             │
+```
 
 ## 5. Test the gateway before touching Foundry
 
@@ -195,6 +227,19 @@ agent = project.agents.create_version(
 ## 8. Keep the token alive
 
 The OAuth token lasts 1 hour. Pick one path.
+
+```
+                   ┌─────────────────────┐
+                   │  Token (lasts 1 h)  │
+                   └──────────┬──────────┘
+          ┌───────────────────┴───────────────────┐
+          ▼                   ▼                   ▼
+ ┌─────────────────┐ ┌─────────────────┐ ┌─────────────────┐
+ │ OAuth 2.0 in    │ │ Long-lived PAT  │ │ Scheduled job   │
+ │ Foundry         │ │ (POC)           │ │ (production)    │
+ │ LLM calls       │ │ LLM + MCP       │ │ MCP             │
+ └─────────────────┘ └─────────────────┘ └─────────────────┘
+```
 
 | Path | When | How |
 | --- | --- | --- |
