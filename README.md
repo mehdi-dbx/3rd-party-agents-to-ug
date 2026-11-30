@@ -4,31 +4,18 @@ Goal: an agent running on Azure AI Foundry (or Prisme AI) calls LLMs and MCP too
 
 ## 1. What you build
 
-```
- ┌───────────────────┐   Bearer token   ┌───────────────────┐
- │  Agent            │ ───────────────► │   Unity Gateway   │
- │  Foundry / Prisme │                  │  (your workspace) │
- └───────────────────┘                  └─────────┬─────────┘
-                                                  │
-                                       ┌──────────┴──────────┐
-                                       ▼                     ▼
-                                  ┌─────────┐           ┌─────────┐
-                                  │   LLM   │           │   MCP   │
-                                  └─────────┘           └─────────┘
+```mermaid
+flowchart LR
+    A["Agent<br/>Foundry / Prisme"] -->|Bearer token| G["Unity Gateway<br/>(your workspace)"]
+    G --> L["LLM"]
+    G --> M["MCP"]
 ```
 
 The setup, in order:
 
-```
- ┌───────────────────┐   ┌───────────────┐   ┌───────────────┐
- │ 1. Service        │   │ 2. Rights     │   │ 3. Token      │
- │    principal      │──►│    EXECUTE    │──►│    (1 hour)   │
- └───────────────────┘   └───────────────┘   └───────┬───────┘
-                                                     │
- ┌───────────────────┐   ┌───────────────┐   ┌───────▼───────┐
- │ 6. Agent + MCP    │◄──│ 5. Foundry    │◄──│ 4. Test       │
- │    tool           │   │    connection │   │    with curl  │
- └───────────────────┘   └───────────────┘   └───────────────┘
+```mermaid
+flowchart LR
+    S1["1. Service principal"] --> S2["2. Rights<br/>EXECUTE"] --> S3["3. Token<br/>(1 hour)"] --> S4["4. Test<br/>with curl"] --> S5["5. Foundry<br/>connection"] --> S6["6. Agent +<br/>MCP tool"]
 ```
 
 - **There is no gateway endpoint to look up.** The gateway lives in your Databricks workspace. Its address is the workspace URL followed by `/ai-gateway`.
@@ -86,22 +73,19 @@ Response:
 
 What happens on every call:
 
-```
- Agent                    Token endpoint                 Unity Gateway                  LLM or MCP
-   │                             │                             │                             │
-   │ 1. client ID + secret       │                             │                             │
-   │────────────────────────────►│                             │                             │
-   │ 2. access_token (valid 1 h) │                             │                             │
-   │◄────────────────────────────│                             │                             │
-   │ 3. request + Bearer token   │                             │                             │
-   │──────────────────────────────────────────────────────────►│                             │
-   │                             │                             │ 4. EXECUTE granted?         │
-   │                             │                             │ 5. forward the call         │
-   │                             │                             │────────────────────────────►│
-   │                             │                             │ 6. result                   │
-   │                             │                             │◄────────────────────────────│
-   │ 7. response                 │                             │                             │
-   │◄──────────────────────────────────────────────────────────│                             │
+```mermaid
+sequenceDiagram
+    participant A as Agent
+    participant T as Token endpoint
+    participant G as Unity Gateway
+    participant B as LLM or MCP
+    A->>T: 1. client ID + secret
+    T-->>A: 2. access_token (valid 1 h)
+    A->>G: 3. request + Bearer token
+    G->>G: 4. EXECUTE granted?
+    G->>B: 5. forward the call
+    B-->>G: 6. result
+    G-->>A: 7. response
 ```
 
 ## 5. Test the gateway before touching Foundry
@@ -228,17 +212,11 @@ agent = project.agents.create_version(
 
 The OAuth token lasts 1 hour. Pick one path.
 
-```
-                   ┌─────────────────────┐
-                   │  Token (lasts 1 h)  │
-                   └──────────┬──────────┘
-          ┌───────────────────┴───────────────────┐
-          ▼                   ▼                   ▼
- ┌─────────────────┐ ┌─────────────────┐ ┌─────────────────┐
- │ OAuth 2.0 in    │ │ Long-lived PAT  │ │ Scheduled job   │
- │ Foundry         │ │ (POC)           │ │ (production)    │
- │ LLM calls       │ │ LLM + MCP       │ │ MCP             │
- └─────────────────┘ └─────────────────┘ └─────────────────┘
+```mermaid
+flowchart TD
+    T["Token<br/>(lasts 1 h)"] --> O["OAuth 2.0 in Foundry<br/>LLM calls"]
+    T --> P["Long-lived PAT (POC)<br/>LLM + MCP"]
+    T --> J["Scheduled job (production)<br/>MCP"]
 ```
 
 | Path | When | How |
